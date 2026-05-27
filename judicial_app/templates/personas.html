@@ -1,0 +1,297 @@
+{% extends "base.html" %}
+{% block title %}Personas{% endblock %}
+{% block breadcrumb %}Gestión / Personas{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div class="page-header-row">
+    <div>
+      <h1 class="page-title">Gestión de Personas</h1>
+      <p class="page-subtitle">Jueces, abogados y partes — herencia ISA normalizada</p>
+    </div>
+    <button class="btn btn-primary" onclick="openPersonaForm()">
+      <i class="fas fa-user-plus"></i> Nueva Persona
+    </button>
+  </div>
+</div>
+
+<div class="search-bar">
+  <div class="search-input-wrap">
+    <i class="fas fa-search"></i>
+    <input type="text" id="search-personas" placeholder="Buscar por CI, nombre o apellido..." oninput="loadPersonas()">
+  </div>
+  <select id="filter-tipo" onchange="filterByTipo()" style="width:160px">
+    <option value="">Todos los tipos</option>
+    <option value="Juez">Jueces</option>
+    <option value="Abogado">Abogados</option>
+    <option value="Parte">Partes</option>
+  </select>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <span class="card-title">👥 Registro de Personas</span>
+    <span id="personas-count" class="badge badge-blue">0 registros</span>
+  </div>
+  <div class="table-wrapper">
+    <table>
+      <thead>
+        <tr>
+          <th>CI</th>
+          <th>Nombre Completo</th>
+          <th>Tipo</th>
+          <th>Teléfono</th>
+          <th>Ciudad</th>
+          <th>Acciones</th>
+        </tr>
+      </thead>
+      <tbody id="personas-tbody">
+        <tr><td colspan="6"><div class="loading-spinner"><div class="spinner"></div></div></td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let allPersonas = [];
+
+async function loadPersonas() {
+  const q = document.getElementById('search-personas').value;
+  const data = await api(`/api/personas?q=${encodeURIComponent(q)}`);
+  allPersonas = data;
+  renderPersonas(data);
+}
+
+function filterByTipo() {
+  const tipo = document.getElementById('filter-tipo').value;
+  const filtered = tipo ? allPersonas.filter(p=>p.tipo_persona===tipo) : allPersonas;
+  renderPersonas(filtered);
+}
+
+function renderPersonas(data) {
+  document.getElementById('personas-count').textContent = `${data.length} registros`;
+  if (data.length===0) {
+    document.getElementById('personas-tbody').innerHTML = `
+      <tr><td colspan="6"><div class="empty-state"><i class="fas fa-users"></i><p>Sin resultados</p></div></td></tr>`;
+    return;
+  }
+  document.getElementById('personas-tbody').innerHTML = data.map(p=>`
+    <tr>
+      <td class="mono">${p.ci}</td>
+      <td>${p.primer_nombre} ${p.segundo_nombre||''} ${p.paterno} ${p.materno||''}</td>
+      <td>${badgePersona(p.tipo_persona)}</td>
+      <td style="color:var(--text-muted)">${p.telefono||'—'}</td>
+      <td style="color:var(--text-muted)">${p.ciudad||'—'}</td>
+      <td>
+        <div class="btn-group">
+          <button class="btn btn-sm btn-info btn-icon" title="Ver" onclick="verPersona(${p.id_persona})">
+            <i class="fas fa-eye"></i>
+          </button>
+          <button class="btn btn-sm btn-secondary btn-icon" title="Editar" onclick="editPersona(${p.id_persona})">
+            <i class="fas fa-edit"></i>
+          </button>
+          <button class="btn btn-sm btn-danger btn-icon" title="Eliminar" onclick="deletePersonaConfirm(${p.id_persona},'${p.primer_nombre} ${p.paterno}')">
+            <i class="fas fa-trash"></i>
+          </button>
+        </div>
+      </td>
+    </tr>
+  `).join('');
+}
+
+async function openPersonaForm(personaData=null) {
+  const [especialidades, grados, roles] = await Promise.all([
+    api('/api/catalogos/especialidades'),
+    api('/api/catalogos/grados'),
+    api('/api/catalogos/roles')
+  ]);
+  const buildOpts = (items, selVal, valKey='id') => items.map(i=>
+    `<option value="${i[valKey]}" ${selVal==i[valKey]?'selected':''}>${i.descripcion}</option>`
+  ).join('');
+
+  const p = personaData || {};
+  const body = `
+    <div class="form-grid">
+      <div class="form-group">
+        <label>CI *</label>
+        <input type="text" id="p-ci" value="${p.ci||''}" placeholder="12345678">
+      </div>
+      <div class="form-group">
+        <label>Teléfono</label>
+        <input type="text" id="p-tel" value="${p.telefono||''}" placeholder="7XXXXXXX">
+      </div>
+      <div class="form-group">
+        <label>Primer Nombre *</label>
+        <input type="text" id="p-nombre1" value="${p.primer_nombre||''}">
+      </div>
+      <div class="form-group">
+        <label>Segundo Nombre</label>
+        <input type="text" id="p-nombre2" value="${p.segundo_nombre||''}">
+      </div>
+      <div class="form-group">
+        <label>Apellido Paterno *</label>
+        <input type="text" id="p-paterno" value="${p.paterno||''}">
+      </div>
+      <div class="form-group">
+        <label>Apellido Materno</label>
+        <input type="text" id="p-materno" value="${p.materno||''}">
+      </div>
+      <div class="form-group">
+        <label>Calle / Dirección</label>
+        <input type="text" id="p-calle" value="${p.calle||''}" placeholder="Av. Montes 123">
+      </div>
+      <div class="form-group">
+        <label>Ciudad</label>
+        <input type="text" id="p-ciudad" value="${p.ciudad||''}" placeholder="La Paz">
+      </div>
+    </div>
+
+    <hr class="section-divider">
+    <div class="form-group" style="margin-bottom:1rem">
+      <label>Tipo de Persona (ISA)</label>
+      <select id="p-tipo" onchange="toggleSubtipo()">
+        <option value="ninguno" ${p.tipo==='ninguno'?'selected':''}>Sin rol específico</option>
+        <option value="juez" ${p.tipo==='juez'?'selected':''}>Juez</option>
+        <option value="abogado" ${p.tipo==='abogado'?'selected':''}>Abogado</option>
+        <option value="parte" ${p.tipo==='parte'?'selected':''}>Parte</option>
+      </select>
+    </div>
+
+    <div id="subtipo-juez" class="form-grid" style="display:none">
+      <div class="form-group">
+        <label>Especialidad</label>
+        <select id="p-j-esp"><option value="">—</option>${buildOpts(especialidades,p.j_especialidad)}</select>
+      </div>
+      <div class="form-group">
+        <label>Grado</label>
+        <select id="p-j-grado"><option value="">—</option>${buildOpts(grados,p.id_grado)}</select>
+      </div>
+    </div>
+
+    <div id="subtipo-abogado" class="form-grid" style="display:none">
+      <div class="form-group">
+        <label>Nro. Matrícula *</label>
+        <input type="text" id="p-a-mat" value="${p.nro_matricula||''}" placeholder="MAT-2024-XXX">
+      </div>
+      <div class="form-group">
+        <label>Especialidad</label>
+        <select id="p-a-esp"><option value="">—</option>${buildOpts(especialidades,p.a_especialidad)}</select>
+      </div>
+    </div>
+
+    <div id="subtipo-parte" style="display:none">
+      <div class="form-group">
+        <label>Rol</label>
+        <select id="p-p-rol"><option value="">—</option>${buildOpts(roles,p.id_rol)}</select>
+      </div>
+    </div>
+  `;
+
+  const isEdit = personaData !== null;
+  openModal(
+    isEdit ? 'Editar Persona' : 'Registrar Nueva Persona',
+    body,
+    `<button class="btn btn-secondary" onclick="closeModal()">Cancelar</button>
+     <button class="btn btn-primary" onclick="${isEdit?`savePersonaEdit(${p.id_persona})`:'savePersonaNew()'}">
+       <i class="fas fa-save"></i> ${isEdit?'Actualizar':'Registrar'}
+     </button>`
+  );
+
+  // Show correct subtipo
+  if (p.tipo) toggleSubtipo(p.tipo);
+}
+
+function toggleSubtipo(forceVal) {
+  const tipo = forceVal || document.getElementById('p-tipo').value;
+  document.getElementById('subtipo-juez').style.display = tipo==='juez'?'grid':'none';
+  document.getElementById('subtipo-abogado').style.display = tipo==='abogado'?'grid':'none';
+  document.getElementById('subtipo-parte').style.display = tipo==='parte'?'block':'none';
+}
+
+function getPersonaFormData() {
+  const tipo = document.getElementById('p-tipo').value;
+  const base = {
+    ci: document.getElementById('p-ci').value,
+    primer_nombre: document.getElementById('p-nombre1').value,
+    segundo_nombre: document.getElementById('p-nombre2').value,
+    paterno: document.getElementById('p-paterno').value,
+    materno: document.getElementById('p-materno').value,
+    telefono: document.getElementById('p-tel').value,
+    calle: document.getElementById('p-calle').value,
+    ciudad: document.getElementById('p-ciudad').value,
+    tipo
+  };
+  if (tipo==='juez') {
+    base.id_especialidad = document.getElementById('p-j-esp').value;
+    base.id_grado = document.getElementById('p-j-grado').value;
+  } else if (tipo==='abogado') {
+    base.nro_matricula = document.getElementById('p-a-mat').value;
+    base.id_especialidad = document.getElementById('p-a-esp').value;
+  } else if (tipo==='parte') {
+    base.id_rol = document.getElementById('p-p-rol').value;
+  }
+  return base;
+}
+
+async function savePersonaNew() {
+  const body = getPersonaFormData();
+  if (!body.ci || !body.primer_nombre || !body.paterno) {
+    toast('warning','Campos requeridos','CI, nombre y paterno son obligatorios');
+    return;
+  }
+  const r = await api('/api/personas','POST',body);
+  if (r.success) { closeModal(); toast('success','Persona registrada',r.message); loadPersonas(); }
+  else toast('error','Error',r.error);
+}
+
+async function editPersona(id) {
+  const data = await api(`/api/personas/${id}`);
+  openPersonaForm(data);
+}
+
+async function savePersonaEdit(id) {
+  const body = getPersonaFormData();
+  const r = await api(`/api/personas/${id}`,'PUT',body);
+  if (r.success) { closeModal(); toast('success','Actualizado',r.message); loadPersonas(); }
+  else toast('error','Error',r.error);
+}
+
+function deletePersonaConfirm(id, nombre) {
+  confirmDelete(`¿Eliminar a <strong>${nombre}</strong>? Se eliminarán también sus datos de juez/abogado/parte.`, async ()=>{
+    const r = await api(`/api/personas/${id}`,'DELETE');
+    if (r.success) { toast('success','Eliminado',r.message); loadPersonas(); }
+    else toast('error','Error',r.error);
+  });
+}
+
+async function verPersona(id) {
+  const data = await api(`/api/personas/${id}`);
+  const p = data;
+  openModal('Detalle de Persona', `
+    <div class="detail-grid">
+      <div class="detail-item"><div class="detail-label">CI</div><div class="detail-value mono">${p.ci}</div></div>
+      <div class="detail-item"><div class="detail-label">Tipo</div><div class="detail-value">${badgePersona(p.tipo==='juez'?'Juez':p.tipo==='abogado'?'Abogado':p.tipo==='parte'?'Parte':'—')}</div></div>
+      <div class="detail-item"><div class="detail-label">Primer Nombre</div><div class="detail-value">${p.primer_nombre}</div></div>
+      <div class="detail-item"><div class="detail-label">Segundo Nombre</div><div class="detail-value">${p.segundo_nombre||'—'}</div></div>
+      <div class="detail-item"><div class="detail-label">Paterno</div><div class="detail-value">${p.paterno}</div></div>
+      <div class="detail-item"><div class="detail-label">Materno</div><div class="detail-value">${p.materno||'—'}</div></div>
+      <div class="detail-item"><div class="detail-label">Teléfono</div><div class="detail-value">${p.telefono||'—'}</div></div>
+      <div class="detail-item"><div class="detail-label">Ciudad</div><div class="detail-value">${p.ciudad||'—'}</div></div>
+      <div class="detail-item full"><div class="detail-label">Calle</div><div class="detail-value">${p.calle||'—'}</div></div>
+    </div>
+    ${p.tipo==='juez'?`<hr class="section-divider">
+      <div class="detail-grid">
+        <div class="detail-item"><div class="detail-label">Grado</div><div class="detail-value">${p.grado||'—'}</div></div>
+      </div>`:
+    p.tipo==='abogado'?`<hr class="section-divider">
+      <div class="detail-item"><div class="detail-label">Matrícula</div><div class="detail-value mono badge badge-blue">${p.nro_matricula||'—'}</div></div>`:
+    p.tipo==='parte'?`<hr class="section-divider">
+      <div class="detail-item"><div class="detail-label">Rol</div><div class="detail-value">${badgeEstado(p.rol)||p.rol||'—'}</div></div>`:''}
+  `);
+}
+
+loadPersonas();
+</script>
+{% endblock %}

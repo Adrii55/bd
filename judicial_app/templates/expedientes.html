@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}Expedientes{% endblock %}
+{% block breadcrumb %}Gestión / Expedientes{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div class="page-header-row">
+    <div>
+      <h1 class="page-title">Expedientes Judiciales</h1>
+      <p class="page-subtitle">Relación 1:1 con Casos — vista completa del expediente</p>
+    </div>
+  </div>
+</div>
+
+<div class="search-bar">
+  <div class="search-input-wrap">
+    <i class="fas fa-search"></i>
+    <input type="text" id="search-exp" placeholder="Buscar expediente o caso..." oninput="loadExpedientes()">
+  </div>
+  <select id="filter-est-exp" onchange="loadExpedientes()" style="width:180px">
+    <option value="">Todos los estados</option>
+    <option value="En proceso">En proceso</option>
+    <option value="Resuelto">Resuelto</option>
+    <option value="Archivado">Archivado</option>
+  </select>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <span class="card-title">🗂️ Listado de Expedientes</span>
+    <span id="exp-count" class="badge badge-blue">0 registros</span>
+  </div>
+  <div class="table-wrapper">
+    <table>
+      <thead>
+        <tr>
+          <th>Nro. Expediente</th>
+          <th>Nro. Caso</th>
+          <th>Tipo de Caso</th>
+          <th>Estado</th>
+          <th>Juez</th>
+          <th>Apertura</th>
+          <th>Resoluc.</th>
+          <th>Audien.</th>
+          <th>Docs.</th>
+        </tr>
+      </thead>
+      <tbody id="exp-tbody">
+        <tr><td colspan="9"><div class="loading-spinner"><div class="spinner"></div></div></td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let allExp = [];
+
+async function loadExpedientes() {
+  const q = document.getElementById('search-exp').value.toLowerCase();
+  const est = document.getElementById('filter-est-exp').value;
+
+  if (allExp.length === 0) {
+    const data = await api('/api/reportes/expedientes');
+    allExp = data;
+  }
+
+  let filtered = allExp;
+  if (q) filtered = filtered.filter(e =>
+    e.nro_expediente.toLowerCase().includes(q) ||
+    e.nro_caso.toLowerCase().includes(q) ||
+    (e.tipo_caso||'').toLowerCase().includes(q)
+  );
+  if (est) filtered = filtered.filter(e => e.estado === est);
+
+  document.getElementById('exp-count').textContent = `${filtered.length} registros`;
+
+  if (filtered.length === 0) {
+    document.getElementById('exp-tbody').innerHTML = `
+      <tr><td colspan="9"><div class="empty-state"><i class="fas fa-archive"></i><p>Sin expedientes</p></div></td></tr>`;
+    return;
+  }
+
+  document.getElementById('exp-tbody').innerHTML = filtered.map(e => `
+    <tr>
+      <td class="mono" style="color:var(--accent)">${e.nro_expediente}</td>
+      <td class="mono">${e.nro_caso}</td>
+      <td style="font-size:0.8rem;color:var(--text-muted)">${e.tipo_caso}</td>
+      <td>${badgeEstado(e.estado)}</td>
+      <td style="color:var(--text-muted);font-size:0.82rem">${e.nombre_juez||'—'}</td>
+      <td class="mono" style="color:var(--text-muted)">${fmtDate(e.fecha_apertura)}</td>
+      <td><span class="badge badge-blue">${e.resoluciones}</span></td>
+      <td><span class="badge badge-green">${e.audiencias}</span></td>
+      <td><span class="badge badge-gold">${e.documentos}</span></td>
+    </tr>
+  `).join('');
+}
+
+loadExpedientes();
+</script>
+{% endblock %}

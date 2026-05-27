@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Sistema Judicial{% endblock %} — SIGJUD</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+    <!-- SIDEBAR -->
+    <aside class="sidebar" id="sidebar">
+        <div class="sidebar-brand">
+            <div class="brand-icon">⚖️</div>
+            <div class="brand-text">
+                <span class="brand-name">SIGJUD</span>
+                <span class="brand-sub">Sistema Judicial</span>
+            </div>
+        </div>
+
+        <nav class="sidebar-nav">
+            <div class="nav-section-label">Principal</div>
+            <a href="/" class="nav-item {% if request.endpoint == 'dashboard' %}active{% endif %}">
+                <i class="fas fa-chart-line"></i>
+                <span>Dashboard</span>
+            </a>
+
+            <div class="nav-section-label">Gestión</div>
+            <a href="/casos" class="nav-item {% if request.endpoint == 'casos' %}active{% endif %}">
+                <i class="fas fa-folder-open"></i>
+                <span>Casos</span>
+            </a>
+            <a href="/expedientes" class="nav-item {% if request.endpoint == 'expedientes' %}active{% endif %}">
+                <i class="fas fa-archive"></i>
+                <span>Expedientes</span>
+            </a>
+            <a href="/personas" class="nav-item {% if request.endpoint == 'personas' %}active{% endif %}">
+                <i class="fas fa-users"></i>
+                <span>Personas</span>
+            </a>
+            <a href="/audiencias" class="nav-item {% if request.endpoint == 'audiencias_page' %}active{% endif %}">
+                <i class="fas fa-gavel"></i>
+                <span>Audiencias</span>
+            </a>
+
+            <div class="nav-section-label">Reportes &amp; Cursores</div>
+            <a href="/reportes" class="nav-item {% if request.endpoint == 'reportes' %}active{% endif %}">
+                <i class="fas fa-chart-bar"></i>
+                <span>Reportes Avanzados</span>
+            </a>
+        </nav>
+
+        <div class="sidebar-footer">
+            <div class="db-status" id="db-status">
+                <span class="status-dot"></span>
+                <span class="status-text">BD PostgreSQL</span>
+            </div>
+        </div>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <main class="main-content">
+        <header class="topbar">
+            <div class="topbar-left">
+                <button class="sidebar-toggle" onclick="toggleSidebar()">
+                    <i class="fas fa-bars"></i>
+                </button>
+                <div class="breadcrumb">
+                    <span>{% block breadcrumb %}Inicio{% endblock %}</span>
+                </div>
+            </div>
+            <div class="topbar-right">
+                <div class="topbar-date" id="topbar-date"></div>
+                <div class="topbar-user">
+                    <i class="fas fa-user-tie"></i>
+                    <span>Administrador</span>
+                </div>
+            </div>
+        </header>
+
+        <div class="page-content">
+            {% block content %}{% endblock %}
+        </div>
+    </main>
+
+    <!-- TOAST NOTIFICATIONS -->
+    <div class="toast-container" id="toast-container"></div>
+
+    <!-- MODAL OVERLAY -->
+    <div class="modal-overlay" id="modal-overlay" onclick="closeModal()"></div>
+    <div class="modal-container" id="modal-container">
+        <div class="modal-header">
+            <h3 class="modal-title" id="modal-title">Modal</h3>
+            <button class="modal-close" onclick="closeModal()"><i class="fas fa-times"></i></button>
+        </div>
+        <div class="modal-body" id="modal-body"></div>
+        <div class="modal-footer" id="modal-footer"></div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,356 @@
+{% extends "base.html" %}
+{% block title %}Reportes Avanzados{% endblock %}
+{% block breadcrumb %}Reportes / Cursores PL/pgSQL{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div class="page-header-row">
+    <div>
+      <h1 class="page-title">Reportes Avanzados</h1>
+      <p class="page-subtitle">Cursores PL/pgSQL ejecutados desde la interfaz web</p>
+    </div>
+  </div>
+</div>
+
+<!-- INTRO BANNER -->
+<div style="background:linear-gradient(135deg,rgba(201,168,76,0.08),rgba(74,127,193,0.08));border:1px solid rgba(201,168,76,0.2);border-radius:var(--radius-lg);padding:1.25rem 1.5rem;margin-bottom:1.75rem;display:flex;gap:1rem;align-items:flex-start">
+  <i class="fas fa-database" style="color:var(--accent);font-size:1.5rem;margin-top:2px"></i>
+  <div>
+    <div style="font-weight:600;color:var(--text-primary);margin-bottom:0.35rem">5 Cursores PL/pgSQL disponibles</div>
+    <div style="font-size:0.83rem;color:var(--text-muted)">Cada reporte ejecuta un cursor de la base de datos normalizada (BCNF). Los resultados se presentan procesados por Python y visualizados aquí.</div>
+  </div>
+</div>
+
+<!-- CURSOR 1: CASOS POR JUEZ -->
+<div class="reporte-card" style="margin-bottom:1rem">
+  <div class="reporte-card-header" onclick="toggleReporte(1)">
+    <div class="reporte-icon" style="background:var(--accent-glow);color:var(--accent)">
+      <i class="fas fa-balance-scale"></i>
+    </div>
+    <div class="reporte-card-info">
+      <div class="reporte-card-title">Cursor 1 — Casos por Juez con Estadísticas</div>
+      <div class="reporte-card-desc">Recorre todos los casos asignados a un juez y genera resumen estadístico por estado</div>
+    </div>
+    <span class="cursor-badge"><i class="fas fa-code"></i> cursor PL/pgSQL</span>
+    <i class="fas fa-chevron-down" id="chev-1" style="color:var(--text-muted);margin-left:0.5rem;transition:transform 0.3s"></i>
+  </div>
+  <div class="reporte-card-body" id="body-1">
+    <div style="display:flex;gap:0.75rem;margin-bottom:1rem;align-items:flex-end">
+      <div class="form-group" style="flex:1;margin:0">
+        <label>Seleccionar Juez</label>
+        <select id="sel-juez-reporte"></select>
+      </div>
+      <button class="btn btn-primary" onclick="runCursor1()"><i class="fas fa-play"></i> Ejecutar</button>
+    </div>
+    <div id="result-1"></div>
+  </div>
+</div>
+
+<!-- CURSOR 2: CONFLICTOS DE SALAS -->
+<div class="reporte-card" style="margin-bottom:1rem">
+  <div class="reporte-card-header" onclick="toggleReporte(2)">
+    <div class="reporte-icon" style="background:var(--red-dim);color:var(--red)">
+      <i class="fas fa-exclamation-triangle"></i>
+    </div>
+    <div class="reporte-card-info">
+      <div class="reporte-card-title">Cursor 2 — Verificación de Conflictos de Horario en Salas</div>
+      <div class="reporte-card-desc">Detecta audiencias programadas en la misma sala a la misma hora (doble reserva)</div>
+    </div>
+    <span class="cursor-badge"><i class="fas fa-code"></i> cursor PL/pgSQL</span>
+    <i class="fas fa-chevron-down" id="chev-2" style="color:var(--text-muted);margin-left:0.5rem;transition:transform 0.3s"></i>
+  </div>
+  <div class="reporte-card-body" id="body-2">
+    <button class="btn btn-primary" onclick="runCursor2()" style="margin-bottom:1rem"><i class="fas fa-play"></i> Verificar Conflictos</button>
+    <div id="result-2"></div>
+  </div>
+</div>
+
+<!-- CURSOR 3: ABOGADOS CON CASOS EN PROCESO -->
+<div class="reporte-card" style="margin-bottom:1rem">
+  <div class="reporte-card-header" onclick="toggleReporte(3)">
+    <div class="reporte-icon" style="background:rgba(74,127,193,0.15);color:var(--accent2)">
+      <i class="fas fa-briefcase"></i>
+    </div>
+    <div class="reporte-card-info">
+      <div class="reporte-card-title">Cursor 3 — Carga Laboral de Abogados</div>
+      <div class="reporte-card-desc">Lista abogados con matrícula y detalla todos sus casos activos "En proceso"</div>
+    </div>
+    <span class="cursor-badge"><i class="fas fa-code"></i> cursor PL/pgSQL</span>
+    <i class="fas fa-chevron-down" id="chev-3" style="color:var(--text-muted);margin-left:0.5rem;transition:transform 0.3s"></i>
+  </div>
+  <div class="reporte-card-body" id="body-3">
+    <button class="btn btn-primary" onclick="runCursor3()" style="margin-bottom:1rem"><i class="fas fa-play"></i> Ejecutar Reporte</button>
+    <div id="result-3"></div>
+  </div>
+</div>
+
+<!-- CURSOR 4: CASOS ESTANCADOS -->
+<div class="reporte-card" style="margin-bottom:1rem">
+  <div class="reporte-card-header" onclick="toggleReporte(4)">
+    <div class="reporte-icon" style="background:var(--yellow-dim);color:var(--yellow)">
+      <i class="fas fa-clock"></i>
+    </div>
+    <div class="reporte-card-info">
+      <div class="reporte-card-title">Cursor 4 — Casos sin Movimiento (+60 días)</div>
+      <div class="reporte-card-desc">Identifica expedientes "En proceso" sin audiencias en los últimos 60 días o sin audiencia nunca</div>
+    </div>
+    <span class="cursor-badge"><i class="fas fa-code"></i> cursor PL/pgSQL</span>
+    <i class="fas fa-chevron-down" id="chev-4" style="color:var(--text-muted);margin-left:0.5rem;transition:transform 0.3s"></i>
+  </div>
+  <div class="reporte-card-body" id="body-4">
+    <button class="btn btn-primary" onclick="runCursor4()" style="margin-bottom:1rem"><i class="fas fa-play"></i> Detectar Casos Estancados</button>
+    <div id="result-4"></div>
+  </div>
+</div>
+
+<!-- CURSOR 5: DOCUMENTOS POR RESOLUCIÓN -->
+<div class="reporte-card" style="margin-bottom:1rem">
+  <div class="reporte-card-header" onclick="toggleReporte(5)">
+    <div class="reporte-icon" style="background:var(--green-dim);color:var(--green)">
+      <i class="fas fa-file-alt"></i>
+    </div>
+    <div class="reporte-card-info">
+      <div class="reporte-card-title">Cursor 5 — Documentos por Tipo de Resolución</div>
+      <div class="reporte-card-desc">Muestra cuántos documentos existen agrupados por cada tipo de resolución judicial</div>
+    </div>
+    <span class="cursor-badge"><i class="fas fa-code"></i> cursor PL/pgSQL</span>
+    <i class="fas fa-chevron-down" id="chev-5" style="color:var(--text-muted);margin-left:0.5rem;transition:transform 0.3s"></i>
+  </div>
+  <div class="reporte-card-body" id="body-5">
+    <button class="btn btn-primary" onclick="runCursor5()" style="margin-bottom:1rem"><i class="fas fa-play"></i> Ejecutar Reporte</button>
+    <div id="result-5"></div>
+  </div>
+</div>
+
+<!-- REPORTE EXPEDIENTES COMPLETO -->
+<div class="reporte-card">
+  <div class="reporte-card-header" onclick="toggleReporte(6)">
+    <div class="reporte-icon" style="background:rgba(201,168,76,0.12);color:var(--accent)">
+      <i class="fas fa-archive"></i>
+    </div>
+    <div class="reporte-card-info">
+      <div class="reporte-card-title">Reporte General — Expedientes con KPIs</div>
+      <div class="reporte-card-desc">Vista completa de todos los expedientes con contadores de resoluciones, audiencias y documentos</div>
+    </div>
+    <span class="cursor-badge"><i class="fas fa-table"></i> query JOIN</span>
+    <i class="fas fa-chevron-down" id="chev-6" style="color:var(--text-muted);margin-left:0.5rem;transition:transform 0.3s"></i>
+  </div>
+  <div class="reporte-card-body" id="body-6">
+    <button class="btn btn-primary" onclick="runExpedientes()" style="margin-bottom:1rem"><i class="fas fa-play"></i> Cargar Expedientes</button>
+    <div id="result-6"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Load jueces catalog on page load
+loadCatalog('jueces', 'sel-juez-reporte');
+
+function toggleReporte(n) {
+  const body = document.getElementById(`body-${n}`);
+  const chev = document.getElementById(`chev-${n}`);
+  const isOpen = body.classList.contains('open');
+  body.classList.toggle('open');
+  chev.style.transform = isOpen ? 'rotate(0deg)' : 'rotate(180deg)';
+}
+
+// ----- CURSOR 1 -----
+async function runCursor1() {
+  const juezId = document.getElementById('sel-juez-reporte').value;
+  if (!juezId) { toast('warning','Seleccione un juez',''); return; }
+  setLoading('result-1');
+  const data = await api(`/api/reportes/casos_por_juez/${juezId}`);
+  if (data.error) { document.getElementById('result-1').innerHTML=`<div style="color:var(--red)">${data.error}</div>`; return; }
+  
+  const s = data.stats;
+  document.getElementById('result-1').innerHTML = `
+    <div style="background:var(--bg-elevated);border:1px solid var(--border);border-radius:var(--radius);padding:1rem;margin-bottom:1rem">
+      <div style="font-weight:700;color:var(--accent);margin-bottom:0.75rem">
+        ⚖️ Juez: ${data.nombre_juez}
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:0.75rem">
+        <div style="text-align:center">
+          <div style="font-family:var(--font-mono);font-size:1.75rem;color:var(--text-primary)">${s.total}</div>
+          <div style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase">Total</div>
+        </div>
+        <div style="text-align:center">
+          <div style="font-family:var(--font-mono);font-size:1.75rem;color:var(--accent2)">${s.en_proceso}</div>
+          <div style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase">En Proceso</div>
+        </div>
+        <div style="text-align:center">
+          <div style="font-family:var(--font-mono);font-size:1.75rem;color:var(--green)">${s.resueltos}</div>
+          <div style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase">Resueltos</div>
+        </div>
+        <div style="text-align:center">
+          <div style="font-family:var(--font-mono);font-size:1.75rem;color:var(--yellow)">${s.archivados}</div>
+          <div style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase">Archivados</div>
+        </div>
+      </div>
+    </div>
+    <div class="table-wrapper">
+      <table>
+        <thead><tr><th>Nro. Caso</th><th>Tipo</th><th>Estado</th><th>Fecha Inicio</th></tr></thead>
+        <tbody>
+          ${data.rows.map(r=>`<tr>
+            <td class="mono">${r.nro_caso}</td>
+            <td style="font-size:0.8rem;color:var(--text-muted)">${r.tipo_caso}</td>
+            <td>${badgeEstado(r.estado)}</td>
+            <td class="mono" style="color:var(--text-muted)">${fmtDate(r.fecha_inic)}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>`;
+}
+
+// ----- CURSOR 2 -----
+async function runCursor2() {
+  setLoading('result-2');
+  const data = await api('/api/reportes/conflictos_salas');
+  if (data.error) { document.getElementById('result-2').innerHTML=`<div style="color:var(--red)">${data.error}</div>`; return; }
+  
+  if (data.total===0) {
+    document.getElementById('result-2').innerHTML = `
+      <div style="background:var(--green-dim);border:1px solid rgba(76,175,130,0.3);border-radius:var(--radius);padding:1rem;display:flex;align-items:center;gap:0.75rem">
+        <i class="fas fa-check-circle" style="color:var(--green);font-size:1.3rem"></i>
+        <span style="color:var(--green);font-weight:600">No se encontraron conflictos de horario en las audiencias</span>
+      </div>`;
+    return;
+  }
+  
+  document.getElementById('result-2').innerHTML = `
+    <div style="background:var(--red-dim);border:1px solid rgba(224,82,82,0.3);border-radius:var(--radius);padding:0.75rem 1rem;margin-bottom:1rem;display:flex;align-items:center;gap:0.75rem">
+      <i class="fas fa-exclamation-triangle" style="color:var(--red)"></i>
+      <span style="color:var(--red);font-weight:600">${data.total} conflicto(s) detectado(s)</span>
+    </div>
+    <div class="table-wrapper">
+      <table>
+        <thead><tr><th>#</th><th>Fecha/Hora</th><th>Sala</th><th>Caso 1</th><th>Caso 2</th></tr></thead>
+        <tbody>
+          ${data.conflictos.map((c,i)=>`<tr>
+            <td><span class="badge badge-red">${i+1}</span></td>
+            <td class="mono">${fmtDateTime(c.fecha_hora)}</td>
+            <td>${c.nombre_sala}</td>
+            <td class="mono">${c.nro_caso1}</td>
+            <td class="mono">${c.nro_caso2}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>`;
+}
+
+// ----- CURSOR 3 -----
+async function runCursor3() {
+  setLoading('result-3');
+  const data = await api('/api/reportes/abogados_casos_proceso');
+  if (data.error) { document.getElementById('result-3').innerHTML=`<div style="color:var(--red)">${data.error}</div>`; return; }
+  
+  document.getElementById('result-3').innerHTML = `
+    <div style="margin-bottom:1rem;display:flex;align-items:center;gap:0.75rem">
+      <span class="badge badge-blue">${data.abogados.length} abogados</span>
+      <span class="badge badge-gold">${data.total_registros} casos en proceso total</span>
+    </div>
+    ${data.abogados.map(a=>`
+      <div style="background:var(--bg-elevated);border:1px solid var(--border);border-radius:var(--radius);margin-bottom:0.75rem;overflow:hidden">
+        <div style="padding:0.75rem 1rem;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:0.75rem;background:var(--bg-card)">
+          <i class="fas fa-user-tie" style="color:var(--accent2)"></i>
+          <span style="font-weight:600;color:var(--text-primary)">${a.nombre}</span>
+          <span class="badge badge-blue mono">${a.matricula}</span>
+          <span class="badge badge-gold" style="margin-left:auto">${a.total} casos</span>
+        </div>
+        <div style="padding:0.5rem 1rem">
+          ${a.casos.map(c=>`
+            <div style="display:flex;align-items:center;gap:0.75rem;padding:0.4rem 0;border-bottom:1px solid rgba(45,55,72,0.4)">
+              <i class="fas fa-folder" style="color:var(--accent);opacity:0.6;font-size:0.85rem"></i>
+              <span class="mono" style="font-size:0.82rem">${c.nro_caso}</span>
+              <span style="color:var(--text-muted);font-size:0.8rem;flex:1">${c.tipo_caso}</span>
+              ${badgeEstado(c.estado_caso)}
+            </div>`).join('')}
+        </div>
+      </div>`).join('')}`;
+}
+
+// ----- CURSOR 4 -----
+async function runCursor4() {
+  setLoading('result-4');
+  const data = await api('/api/reportes/casos_estancados');
+  if (data.error) { document.getElementById('result-4').innerHTML=`<div style="color:var(--red)">${data.error}</div>`; return; }
+  
+  if (data.total===0) {
+    document.getElementById('result-4').innerHTML = `
+      <div style="background:var(--green-dim);border:1px solid rgba(76,175,130,0.3);border-radius:var(--radius);padding:1rem;display:flex;align-items:center;gap:0.75rem">
+        <i class="fas fa-check-circle" style="color:var(--green);font-size:1.3rem"></i>
+        <span style="color:var(--green);font-weight:600">No se encontraron casos estancados</span>
+      </div>`;
+    return;
+  }
+
+  document.getElementById('result-4').innerHTML = `
+    <div style="background:var(--yellow-dim);border:1px solid rgba(240,192,64,0.3);border-radius:var(--radius);padding:0.75rem 1rem;margin-bottom:1rem">
+      <span style="color:var(--yellow);font-weight:600">⚠️ ${data.total} caso(s) requieren revisión administrativa</span>
+    </div>
+    <div class="table-wrapper">
+      <table>
+        <thead><tr><th>Nro. Caso</th><th>Tipo</th><th>Juez</th><th>Inicio</th><th>Última Audiencia</th><th>Situación</th></tr></thead>
+        <tbody>
+          ${data.casos.map(c=>`<tr>
+            <td class="mono">${c.nro_caso}</td>
+            <td style="font-size:0.8rem;color:var(--text-muted)">${c.tipo_caso}</td>
+            <td style="color:var(--text-muted)">${c.nombre_juez}</td>
+            <td class="mono" style="color:var(--text-muted)">${fmtDate(c.fecha_inic)}</td>
+            <td class="mono" style="color:var(--text-muted)">${c.ultima_audiencia?fmtDateTime(c.ultima_audiencia):'NINGUNA'}</td>
+            <td><span class="badge ${c.ultima_audiencia?'badge-yellow':'badge-red'}">${c.situacion}</span></td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>`;
+}
+
+// ----- CURSOR 5 -----
+async function runCursor5() {
+  setLoading('result-5');
+  const data = await api('/api/reportes/documentos_por_resolucion');
+  if (data.error) { document.getElementById('result-5').innerHTML=`<div style="color:var(--red)">${data.error}</div>`; return; }
+  
+  const maxQ = Math.max(...data.rows.map(r=>parseInt(r.cantidad)));
+  document.getElementById('result-5').innerHTML = `
+    <div style="margin-bottom:1rem"><span class="badge badge-green">Total documentos: ${data.total}</span></div>
+    ${data.rows.map(r=>`
+      <div style="margin-bottom:0.85rem">
+        <div style="display:flex;justify-content:space-between;margin-bottom:0.3rem">
+          <span style="font-size:0.83rem;color:var(--text-secondary)">${r.tipo_res}</span>
+          <span class="mono" style="font-size:0.83rem;color:var(--text-primary)">${r.cantidad}</span>
+        </div>
+        ${progressBar(r.cantidad, maxQ, 'var(--green)')}
+      </div>`).join('')}`;
+}
+
+// ----- EXPEDIENTES -----
+async function runExpedientes() {
+  setLoading('result-6');
+  const data = await api('/api/reportes/expedientes');
+  if (data.error) { document.getElementById('result-6').innerHTML=`<div style="color:var(--red)">${data.error}</div>`; return; }
+  
+  document.getElementById('result-6').innerHTML = `
+    <div style="margin-bottom:1rem"><span class="badge badge-gold">${data.length} expedientes</span></div>
+    <div class="table-wrapper">
+      <table>
+        <thead><tr><th>Nro. Expediente</th><th>Nro. Caso</th><th>Tipo</th><th>Estado</th><th>Juez</th><th>Apertura</th><th>Resoluc.</th><th>Audien.</th><th>Docs.</th></tr></thead>
+        <tbody>
+          ${data.map(e=>`<tr>
+            <td class="mono">${e.nro_expediente}</td>
+            <td class="mono">${e.nro_caso}</td>
+            <td style="font-size:0.78rem;color:var(--text-muted)">${e.tipo_caso}</td>
+            <td>${badgeEstado(e.estado)}</td>
+            <td style="color:var(--text-muted);font-size:0.82rem">${e.nombre_juez||'—'}</td>
+            <td class="mono" style="color:var(--text-muted)">${fmtDate(e.fecha_apertura)}</td>
+            <td><span class="badge badge-blue">${e.resoluciones}</span></td>
+            <td><span class="badge badge-green">${e.audiencias}</span></td>
+            <td><span class="badge badge-gold">${e.documentos}</span></td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>`;
+}
+</script>
+{% endblock %}

@@ -1,0 +1,358 @@
+{% extends "base.html" %}
+{% block title %}Casos{% endblock %}
+{% block breadcrumb %}Gestión / Casos{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div class="page-header-row">
+    <div>
+      <h1 class="page-title">Gestión de Casos</h1>
+      <p class="page-subtitle">Alta, baja y modificación de expedientes judiciales</p>
+    </div>
+    <button class="btn btn-primary" onclick="openCasoForm()">
+      <i class="fas fa-plus"></i> Nuevo Caso
+    </button>
+  </div>
+</div>
+
+<!-- TRIGGER INFO BANNER -->
+<div style="background:var(--accent-glow);border:1px solid rgba(201,168,76,0.3);border-radius:var(--radius);padding:0.85rem 1rem;margin-bottom:1.25rem;display:flex;align-items:center;gap:0.75rem">
+  <i class="fas fa-bolt" style="color:var(--accent)"></i>
+  <div style="font-size:0.82rem;color:var(--text-secondary)">
+    <strong style="color:var(--accent)">Triggers activos:</strong>
+    <span class="badge badge-gold" style="margin:0 0.3rem">tr_auto_codigo</span> genera NRO_CASO automático ·
+    <span class="badge badge-gold" style="margin:0 0.3rem">tr_bloqueo_res</span> bloquea casos cerrados ·
+    <span class="badge badge-gold" style="margin:0 0.3rem">tr_cierre_automatico</span> cierra caso al sentenciar
+  </div>
+</div>
+
+<!-- SEARCH -->
+<div class="search-bar">
+  <div class="search-input-wrap">
+    <i class="fas fa-search"></i>
+    <input type="text" id="search-casos" placeholder="Buscar por número o tipo de caso..." oninput="loadCasos()">
+  </div>
+  <select id="filter-estado" onchange="loadCasos()" style="width:180px">
+    <option value="">Todos los estados</option>
+    <option value="En proceso">En proceso</option>
+    <option value="Resuelto">Resuelto</option>
+    <option value="Archivado">Archivado</option>
+  </select>
+</div>
+
+<!-- TABLE -->
+<div class="card">
+  <div class="card-header">
+    <span class="card-title">📋 Listado de Casos</span>
+    <span id="casos-count" class="badge badge-blue">0 registros</span>
+  </div>
+  <div class="table-wrapper">
+    <table>
+      <thead>
+        <tr>
+          <th>Nro. Caso</th>
+          <th>Tipo</th>
+          <th>Estado</th>
+          <th>Juez</th>
+          <th>Fecha Inicio</th>
+          <th>Resoluciones</th>
+          <th>Audiencias</th>
+          <th>Acciones</th>
+        </tr>
+      </thead>
+      <tbody id="casos-tbody">
+        <tr><td colspan="8" class="empty-state"><div class="loading-spinner"><div class="spinner"></div></div></td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let todosLosCasos = [];
+
+async function loadCasos() {
+  const q = document.getElementById('search-casos').value;
+  const estado = document.getElementById('filter-estado').value;
+  const data = await api(`/api/casos?q=${encodeURIComponent(q)}&estado=${encodeURIComponent(estado)}`);
+  todosLosCasos = data;
+  document.getElementById('casos-count').textContent = `${data.length} registros`;
+  
+  if (data.length === 0) {
+    document.getElementById('casos-tbody').innerHTML = `
+      <tr><td colspan="8">
+        <div class="empty-state"><i class="fas fa-folder-open"></i><p>No se encontraron casos</p></div>
+      </td></tr>`;
+    return;
+  }
+  
+  document.getElementById('casos-tbody').innerHTML = data.map(c => `
+    <tr>
+      <td><span class="mono">${c.nro_caso}</span></td>
+      <td>${badgeTipo(c.tipo_caso)}</td>
+      <td>${badgeEstado(c.estado)}</td>
+      <td style="color:var(--text-secondary)">${c.nombre_juez||'—'}</td>
+      <td class="mono" style="color:var(--text-muted)">${fmtDate(c.fecha_inic)}</td>
+      <td><span class="badge badge-blue">${c.total_resoluciones}</span></td>
+      <td><span class="badge badge-green">${c.total_audiencias}</span></td>
+      <td>
+        <div class="btn-group">
+          <button class="btn btn-sm btn-info btn-icon" title="Ver detalle" onclick="verCaso(${c.id_caso})">
+            <i class="fas fa-eye"></i>
+          </button>
+          <button class="btn btn-sm btn-secondary btn-icon" title="Editar" onclick="editCaso(${c.id_caso})">
+            <i class="fas fa-edit"></i>
+          </button>
+          <button class="btn btn-sm btn-danger btn-icon" title="Eliminar" onclick="deleteCasoConfirm(${c.id_caso}, '${c.nro_caso}')">
+            <i class="fas fa-trash"></i>
+          </button>
+        </div>
+      </td>
+    </tr>
+  `).join('');
+}
+
+async function openCasoForm(casoData=null) {
+  // Load catalogs
+  const [tipos, estados, jueces] = await Promise.all([
+    api('/api/catalogos/tipos_caso'),
+    api('/api/catalogos/estados'),
+    api('/api/catalogos/jueces')
+  ]);
+
+  const buildOpts = (items, selVal, valKey='id') => items.map(i=>
+    `<option value="${i[valKey]}" ${(selVal==i[valKey])?'selected':''}>${i.descripcion}</option>`
+  ).join('');
+
+  const body = `
+    <div class="form-grid">
+      <div class="form-group">
+        <label>Nro. de Caso</label>
+        <input type="text" id="f-nro" placeholder="Dejar vacío para auto-generar" value="${casoData?.nro_caso||''}">
+        <small style="color:var(--text-muted);font-size:0.75rem">El trigger generará CASO-${new Date().getFullYear()}-XXX automáticamente</small>
+      </div>
+      <div class="form-group">
+        <label>Fecha de Inicio *</label>
+        <input type="date" id="f-fecha" value="${casoData?.fecha_inic||new Date().toISOString().split('T')[0]}">
+      </div>
+      <div class="form-group">
+        <label>Tipo de Caso *</label>
+        <select id="f-tipo"><option value="">— Seleccionar —</option>${buildOpts(tipos,casoData?.id_tipo_caso)}</select>
+      </div>
+      <div class="form-group">
+        <label>Estado *</label>
+        <select id="f-estado"><option value="">— Seleccionar —</option>${buildOpts(estados,casoData?.id_estado_caso)}</select>
+      </div>
+      <div class="form-group full">
+        <label>Juez Asignado</label>
+        <select id="f-juez"><option value="">— Sin asignar —</option>${buildOpts(jueces,casoData?.id_juez)}</select>
+      </div>
+    </div>
+    <div id="form-notices"></div>
+  `;
+
+  const isEdit = casoData !== null;
+  openModal(
+    isEdit ? `Editar Caso ${casoData.nro_caso}` : 'Registrar Nuevo Caso',
+    body,
+    `<button class="btn btn-secondary" onclick="closeModal()">Cancelar</button>
+     <button class="btn btn-primary" onclick="${isEdit?`saveCasoEdit(${casoData.id_caso})`:'saveCasoNew()'}">
+       <i class="fas fa-save"></i> ${isEdit?'Actualizar':'Registrar'}
+     </button>`
+  );
+}
+
+async function saveCasoNew() {
+  const nro = document.getElementById('f-nro').value.trim();
+  const body = {
+    nro_caso: nro || null,
+    id_tipo_caso: document.getElementById('f-tipo').value,
+    id_estado_caso: document.getElementById('f-estado').value,
+    fecha_inic: document.getElementById('f-fecha').value,
+    id_juez: document.getElementById('f-juez').value || null
+  };
+  if (!body.id_tipo_caso || !body.id_estado_caso || !body.fecha_inic) {
+    toast('warning','Campos requeridos','Complete tipo, estado y fecha');
+    return;
+  }
+  const r = await api('/api/casos', 'POST', body);
+  if (r.success) {
+    renderNotices(r.notices, 'form-notices');
+    closeModal();
+    toast('success', 'Caso registrado', r.message);
+    loadCasos();
+  } else {
+    toast('error', 'Error al registrar', r.error);
+  }
+}
+
+async function editCaso(id) {
+  const data = await api(`/api/casos/${id}`);
+  openCasoForm(data.caso);
+}
+
+async function saveCasoEdit(id) {
+  const body = {
+    id_tipo_caso: document.getElementById('f-tipo').value,
+    id_estado_caso: document.getElementById('f-estado').value,
+    fecha_inic: document.getElementById('f-fecha').value,
+    id_juez: document.getElementById('f-juez').value || null
+  };
+  const r = await api(`/api/casos/${id}`, 'PUT', body);
+  if (r.success) {
+    closeModal(); toast('success','Caso actualizado', r.message); loadCasos();
+  } else toast('error','Error',r.error);
+}
+
+function deleteCasoConfirm(id, nro) {
+  confirmDelete(`¿Eliminar el caso <strong>${nro}</strong> y todos sus datos relacionados?`, async () => {
+    const r = await api(`/api/casos/${id}`, 'DELETE');
+    if (r.success) { toast('success','Eliminado',r.message); loadCasos(); }
+    else toast('error','Error',r.error);
+  });
+}
+
+async function verCaso(id) {
+  const data = await api(`/api/casos/${id}`);
+  const c = data.caso;
+  
+  const body = `
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="tab-info">Información</button>
+      <button class="tab-btn" data-tab="tab-resoluciones">Resoluciones (${data.resoluciones.length})</button>
+      <button class="tab-btn" data-tab="tab-audiencias">Audiencias (${data.audiencias.length})</button>
+      <button class="tab-btn" data-tab="tab-partes">Partes / Abogados</button>
+    </div>
+
+    <div class="tab-panel active" id="tab-info">
+      <div class="detail-grid" style="margin-bottom:1rem">
+        <div class="detail-item"><div class="detail-label">Nro. Caso</div><div class="detail-value mono">${c.nro_caso}</div></div>
+        <div class="detail-item"><div class="detail-label">Estado</div><div class="detail-value">${badgeEstado(c.estado)}</div></div>
+        <div class="detail-item"><div class="detail-label">Tipo</div><div class="detail-value">${c.tipo_caso}</div></div>
+        <div class="detail-item"><div class="detail-label">Fecha Inicio</div><div class="detail-value">${fmtDate(c.fecha_inic)}</div></div>
+        <div class="detail-item"><div class="detail-label">Juez</div><div class="detail-value">${c.nombre_juez||'—'}</div></div>
+      </div>
+      
+      <hr class="section-divider">
+      <div style="font-size:0.82rem;font-weight:600;color:var(--text-muted);margin-bottom:0.75rem;text-transform:uppercase;letter-spacing:0.06em">
+        Agregar Nueva Resolución
+        <span class="cursor-badge"><i class="fas fa-bolt"></i> trigger activo</span>
+      </div>
+      ${c.estado === 'Archivado' || c.estado === 'Resuelto' ? 
+        `<div class="trigger-notice"><div class="notice-label">⚡ Trigger: tr_bloqueo_res</div>Este caso está cerrado (${c.estado}). No se pueden agregar resoluciones.</div>` :
+        `<div id="form-resolucion-${c.id_caso}">
+          <div class="form-grid">
+            <div class="form-group">
+              <label>Tipo de Resolución</label>
+              <select id="r-tipo-${c.id_caso}"></select>
+            </div>
+            <div class="form-group">
+              <label>Fecha Emisión</label>
+              <input type="date" id="r-fecha-${c.id_caso}" value="${new Date().toISOString().split('T')[0]}">
+            </div>
+            <div class="form-group full">
+              <label>Descripción</label>
+              <textarea id="r-desc-${c.id_caso}" rows="2" placeholder="Descripción de la resolución..."></textarea>
+            </div>
+          </div>
+          <div style="margin-top:0.75rem">
+            <button class="btn btn-primary btn-sm" onclick="addResolucion(${c.id_caso}, ${c.id_juez})">
+              <i class="fas fa-plus"></i> Agregar Resolución
+            </button>
+          </div>
+          <div id="res-notices-${c.id_caso}"></div>
+        </div>`
+      }
+    </div>
+
+    <div class="tab-panel" id="tab-resoluciones">
+      <div class="timeline">
+        ${data.resoluciones.length===0 ? '<div class="empty-state"><i class="fas fa-file"></i><p>Sin resoluciones</p></div>' :
+          data.resoluciones.map(r=>`
+            <div class="timeline-item">
+              <div class="timeline-dot"></div>
+              <div class="timeline-content">
+                <div class="timeline-title">${r.tipo_res}</div>
+                <div class="timeline-date">${fmtDate(r.fecha_emision)} · ${r.nombre_juez||'—'}</div>
+                ${r.descripcion?`<div class="timeline-desc">${r.descripcion}</div>`:''}
+              </div>
+            </div>`).join('')}
+      </div>
+    </div>
+
+    <div class="tab-panel" id="tab-audiencias">
+      ${data.audiencias.length===0 ? '<div class="empty-state"><i class="fas fa-gavel"></i><p>Sin audiencias</p></div>' :
+        `<table><thead><tr><th>Fecha/Hora</th><th>Tipo</th><th>Sala</th><th>Resultado</th></tr></thead>
+        <tbody>${data.audiencias.map(a=>`
+          <tr>
+            <td class="mono">${fmtDateTime(a.fecha_hora)}</td>
+            <td>${a.tipo_audiencia}</td>
+            <td>${a.nombre_sala}</td>
+            <td style="color:var(--text-muted);font-size:0.8rem">${a.resultado||'—'}</td>
+          </tr>`).join('')}
+        </tbody></table>`}
+    </div>
+
+    <div class="tab-panel" id="tab-partes">
+      <div style="margin-bottom:1rem">
+        <div style="font-size:0.8rem;font-weight:600;color:var(--text-muted);text-transform:uppercase;margin-bottom:0.5rem">Abogados</div>
+        ${data.abogados.length===0 ? '<p style="color:var(--text-muted)">Sin abogados asignados</p>' :
+          data.abogados.map(a=>`
+            <div style="display:flex;align-items:center;gap:0.75rem;padding:0.5rem;background:var(--bg-elevated);border-radius:8px;margin-bottom:0.4rem">
+              <i class="fas fa-user-tie" style="color:var(--accent2)"></i>
+              <span>${a.nombre}</span>
+              <span class="badge badge-blue">${a.nro_matricula}</span>
+              ${a.especialidad?`<span class="badge badge-gold">${a.especialidad}</span>`:''}
+            </div>`).join('')}
+      </div>
+      <div>
+        <div style="font-size:0.8rem;font-weight:600;color:var(--text-muted);text-transform:uppercase;margin-bottom:0.5rem">Partes Intervinientes</div>
+        ${data.partes.length===0 ? '<p style="color:var(--text-muted)">Sin partes registradas</p>' :
+          data.partes.map(p=>`
+            <div style="display:flex;align-items:center;gap:0.75rem;padding:0.5rem;background:var(--bg-elevated);border-radius:8px;margin-bottom:0.4rem">
+              <i class="fas fa-user" style="color:var(--green)"></i>
+              <span>${p.nombre}</span>
+              <span class="badge badge-green">${p.rol}</span>
+            </div>`).join('')}
+      </div>
+    </div>
+  `;
+
+  openModal(`📁 Detalle: ${c.nro_caso}`, body);
+  initTabs('.modal-body');
+  
+  // Load catalogs for resolution form
+  if (c.estado !== 'Archivado' && c.estado !== 'Resuelto') {
+    loadCatalog('tipos_resolucion', `r-tipo-${c.id_caso}`);
+  }
+}
+
+async function addResolucion(casoId, juezId) {
+  const body = {
+    id_tipo_resolucion: document.getElementById(`r-tipo-${casoId}`).value,
+    fecha_emision: document.getElementById(`r-fecha-${casoId}`).value,
+    descripcion: document.getElementById(`r-desc-${casoId}`).value,
+    id_caso: casoId,
+    id_juez: juezId
+  };
+  if (!body.id_tipo_resolucion) { toast('warning','Tipo requerido','Seleccione tipo de resolución'); return; }
+  
+  const r = await api('/api/resoluciones', 'POST', body);
+  if (r.success) {
+    renderNotices(r.notices, `res-notices-${casoId}`);
+    toast('success','Resolución agregada', r.message);
+    loadCasos();
+  } else {
+    document.getElementById(`res-notices-${casoId}`).innerHTML = `
+      <div class="notices-panel" style="border-color:rgba(224,82,82,0.3);background:var(--red-dim)">
+        <div class="notice-header" style="color:var(--red)"><i class="fas fa-exclamation-triangle"></i> Error de Trigger</div>
+        <div class="notice-line" style="color:var(--red)">${r.error}</div>
+      </div>`;
+    toast('error','Bloqueado por trigger', r.error.substring(0,80));
+  }
+}
+
+loadCasos();
+</script>
+{% endblock %}

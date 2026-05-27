@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block breadcrumb %}Dashboard / Inicio{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div class="page-header-row">
+    <div>
+      <h1 class="page-title">Panel de Control</h1>
+      <p class="page-subtitle">Sistema de Gestión de Expedientes Judiciales — Bolivia</p>
+    </div>
+    <div class="btn-group">
+      <button class="btn btn-secondary" onclick="loadStats()">
+        <i class="fas fa-sync-alt"></i> Actualizar
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- STAT CARDS -->
+<div class="stats-grid" id="stats-grid">
+  <div class="loading-spinner" style="grid-column:1/-1"><div class="spinner"></div></div>
+</div>
+
+<!-- CHARTS ROW -->
+<div class="grid-2" style="margin-bottom:1.25rem">
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">📊 Casos por Estado</span>
+    </div>
+    <div class="card-body" id="estado-chart-wrap">
+      <div class="loading-spinner"><div class="spinner"></div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">⚖️ Top Jueces por Carga</span>
+    </div>
+    <div class="card-body" id="jueces-chart-wrap">
+      <div class="loading-spinner"><div class="spinner"></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- TIPOS DE CASO -->
+<div class="card">
+  <div class="card-header">
+    <span class="card-title">📁 Distribución por Tipo de Caso</span>
+  </div>
+  <div class="card-body" id="tipos-chart-wrap">
+    <div class="loading-spinner"><div class="spinner"></div></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+async function loadStats() {
+  const data = await api('/api/dashboard/stats');
+  
+  // STAT CARDS
+  const estadoMap = {};
+  (data.casos_por_estado||[]).forEach(e => estadoMap[e.estado]=e.cantidad);
+  
+  document.getElementById('stats-grid').innerHTML = `
+    <div class="stat-card gold">
+      <div class="stat-icon">📁</div>
+      <div class="stat-value">${data.total_casos}</div>
+      <div class="stat-label">Total Casos</div>
+    </div>
+    <div class="stat-card blue">
+      <div class="stat-icon">⚖️</div>
+      <div class="stat-value">${estadoMap['En proceso']||0}</div>
+      <div class="stat-label">En Proceso</div>
+    </div>
+    <div class="stat-card green">
+      <div class="stat-icon">✅</div>
+      <div class="stat-value">${estadoMap['Resuelto']||0}</div>
+      <div class="stat-label">Resueltos</div>
+    </div>
+    <div class="stat-card yellow">
+      <div class="stat-icon">📦</div>
+      <div class="stat-value">${estadoMap['Archivado']||0}</div>
+      <div class="stat-label">Archivados</div>
+    </div>
+    <div class="stat-card blue">
+      <div class="stat-icon">👥</div>
+      <div class="stat-value">${data.total_personas}</div>
+      <div class="stat-label">Personas Registradas</div>
+    </div>
+    <div class="stat-card green">
+      <div class="stat-icon">🗂️</div>
+      <div class="stat-value">${data.total_expedientes}</div>
+      <div class="stat-label">Expedientes</div>
+    </div>
+    <div class="stat-card red">
+      <div class="stat-icon">🔔</div>
+      <div class="stat-value">${data.total_audiencias}</div>
+      <div class="stat-label">Audiencias</div>
+    </div>
+  `;
+
+  // ESTADO CHART (bar visual)
+  const estados = data.casos_por_estado || [];
+  const maxE = Math.max(...estados.map(e=>parseInt(e.cantidad)));
+  const coloresE = {'En proceso':'var(--accent2)','Resuelto':'var(--green)','Archivado':'var(--yellow)'};
+  document.getElementById('estado-chart-wrap').innerHTML = estados.map(e=>`
+    <div style="margin-bottom:1rem">
+      <div style="display:flex;justify-content:space-between;margin-bottom:0.3rem">
+        <span style="font-size:0.85rem;color:var(--text-secondary)">${e.estado}</span>
+        <span style="font-family:var(--font-mono);font-size:0.85rem;font-weight:600;color:var(--text-primary)">${e.cantidad}</span>
+      </div>
+      ${progressBar(e.cantidad, maxE, coloresE[e.estado]||'var(--accent)')}
+    </div>
+  `).join('');
+
+  // JUECES
+  const jueces = data.top_jueces || [];
+  const maxJ = Math.max(...jueces.map(j=>parseInt(j.casos)));
+  document.getElementById('jueces-chart-wrap').innerHTML = jueces.map((j,i)=>`
+    <div style="margin-bottom:0.85rem">
+      <div style="display:flex;justify-content:space-between;margin-bottom:0.3rem;align-items:center">
+        <span style="font-size:0.83rem;color:var(--text-secondary)">
+          <span style="color:var(--accent);font-family:var(--font-mono);margin-right:0.5rem">#${i+1}</span>${j.nombre}
+        </span>
+        <span style="font-family:var(--font-mono);font-size:0.83rem;color:var(--text-primary)">${j.casos}</span>
+      </div>
+      ${progressBar(j.casos, maxJ, 'var(--accent)')}
+    </div>
+  `).join('');
+
+  // TIPOS
+  const tipos = data.casos_por_tipo || [];
+  const maxT = Math.max(...tipos.map(t=>parseInt(t.cantidad)));
+  document.getElementById('tipos-chart-wrap').innerHTML = `
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:1rem">
+      ${tipos.map(t=>`
+        <div style="background:var(--bg-elevated);border:1px solid var(--border);border-radius:8px;padding:0.85rem">
+          <div style="display:flex;justify-content:space-between;margin-bottom:0.4rem">
+            <span style="font-size:0.82rem;color:var(--text-secondary)">${t.tipo}</span>
+            <span class="badge badge-gold">${t.cantidad}</span>
+          </div>
+          ${progressBar(t.cantidad, maxT, 'var(--accent)')}
+        </div>`).join('')}
+    </div>`;
+}
+
+loadStats();
+</script>
+{% endblock %}

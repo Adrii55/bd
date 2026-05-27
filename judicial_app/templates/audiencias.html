@@ -1,0 +1,183 @@
+{% extends "base.html" %}
+{% block title %}Audiencias{% endblock %}
+{% block breadcrumb %}Gestión / Audiencias{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div class="page-header-row">
+    <div>
+      <h1 class="page-title">Gestión de Audiencias</h1>
+      <p class="page-subtitle">Programación y control de audiencias judiciales</p>
+    </div>
+    <button class="btn btn-primary" onclick="openAudienciaForm()">
+      <i class="fas fa-plus"></i> Nueva Audiencia
+    </button>
+  </div>
+</div>
+
+<!-- TRIGGER INFO -->
+<div style="background:var(--accent-glow);border:1px solid rgba(201,168,76,0.3);border-radius:var(--radius);padding:0.85rem 1rem;margin-bottom:1.25rem;display:flex;align-items:center;gap:0.75rem">
+  <i class="fas fa-bolt" style="color:var(--accent)"></i>
+  <div style="font-size:0.82rem;color:var(--text-secondary)">
+    <strong style="color:var(--accent)">Trigger activo:</strong>
+    <span class="badge badge-gold" style="margin:0 0.3rem">tr_validar_fecha_aud</span>
+    — No se pueden programar audiencias en fechas/horas pasadas. El trigger bloqueará el INSERT automáticamente.
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <span class="card-title">🔔 Listado de Audiencias</span>
+    <span id="aud-count" class="badge badge-blue">0 registros</span>
+  </div>
+  <div class="table-wrapper">
+    <table>
+      <thead>
+        <tr>
+          <th>Fecha / Hora</th>
+          <th>Tipo</th>
+          <th>Sala</th>
+          <th>Nro. Caso</th>
+          <th>Juez</th>
+          <th>Resultado</th>
+          <th>Acciones</th>
+        </tr>
+      </thead>
+      <tbody id="aud-tbody">
+        <tr><td colspan="7"><div class="loading-spinner"><div class="spinner"></div></div></td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+async function loadAudiencias() {
+  const data = await api('/api/audiencias');
+  document.getElementById('aud-count').textContent = `${data.length} registros`;
+
+  if (data.length === 0) {
+    document.getElementById('aud-tbody').innerHTML = `
+      <tr><td colspan="7"><div class="empty-state"><i class="fas fa-gavel"></i><p>Sin audiencias registradas</p></div></td></tr>`;
+    return;
+  }
+
+  const now = new Date();
+  document.getElementById('aud-tbody').innerHTML = data.map(a => {
+    const fechaAud = new Date(a.fecha_hora);
+    const esPasada = fechaAud < now;
+    return `<tr>
+      <td class="mono" style="color:${esPasada?'var(--text-muted)':'var(--accent)'}">${fmtDateTime(a.fecha_hora)}</td>
+      <td>${a.tipo_audiencia}</td>
+      <td><span class="badge badge-blue">${a.nombre_sala}</span></td>
+      <td class="mono">${a.nro_caso}</td>
+      <td style="color:var(--text-muted);font-size:0.82rem">${a.nombre_juez||'—'}</td>
+      <td style="color:var(--text-muted);font-size:0.8rem;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${a.resultado||'—'}</td>
+      <td>
+        <button class="btn btn-sm btn-danger btn-icon" title="Eliminar" onclick="deleteAud(${a.id_audiencia})">
+          <i class="fas fa-trash"></i>
+        </button>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+async function openAudienciaForm() {
+  const [tipos, salas, casos] = await Promise.all([
+    api('/api/catalogos/tipos_audiencia'),
+    api('/api/catalogos/salas'),
+    api('/api/casos?q=&estado=En proceso')
+  ]);
+
+  const buildOpts = (items, valKey='id') => items.map(i=>
+    `<option value="${i[valKey]}">${i.descripcion}</option>`
+  ).join('');
+
+  // Min datetime = now + 5min
+  const minDt = new Date(Date.now() + 5*60000).toISOString().slice(0,16);
+
+  const body = `
+    <div style="background:var(--accent-glow);border:1px solid rgba(201,168,76,0.25);border-radius:var(--radius);padding:0.75rem 1rem;margin-bottom:1rem;font-size:0.82rem;color:var(--text-secondary)">
+      <i class="fas fa-bolt" style="color:var(--accent)"></i>
+      <strong style="color:var(--accent)">tr_validar_fecha_aud:</strong>
+      El trigger rechazará automáticamente fechas en el pasado.
+    </div>
+    <div class="form-grid">
+      <div class="form-group">
+        <label>Caso (En proceso) *</label>
+        <select id="a-caso">
+          <option value="">— Seleccionar —</option>
+          ${casos.map(c=>`<option value="${c.id_caso}">${c.nro_caso} — ${c.tipo_caso}</option>`).join('')}
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Tipo de Audiencia *</label>
+        <select id="a-tipo"><option value="">—</option>${buildOpts(tipos)}</select>
+      </div>
+      <div class="form-group">
+        <label>Fecha y Hora *</label>
+        <input type="datetime-local" id="a-fecha" min="${minDt}" value="${minDt}">
+        <small style="color:var(--text-muted);font-size:0.72rem">Debe ser fecha futura (trigger lo valida)</small>
+      </div>
+      <div class="form-group">
+        <label>Sala *</label>
+        <select id="a-sala"><option value="">—</option>
+          ${salas.map(s=>`<option value="${s.id}">${s.descripcion}</option>`).join('')}
+        </select>
+      </div>
+      <div class="form-group full">
+        <label>Resultado / Observaciones</label>
+        <textarea id="a-resultado" rows="2" placeholder="(Opcional) Resultado esperado o notas..."></textarea>
+      </div>
+    </div>
+    <div id="aud-notices"></div>
+  `;
+
+  openModal('Programar Nueva Audiencia', body,
+    `<button class="btn btn-secondary" onclick="closeModal()">Cancelar</button>
+     <button class="btn btn-primary" onclick="saveAudiencia()"><i class="fas fa-save"></i> Programar</button>`
+  );
+}
+
+async function saveAudiencia() {
+  const body = {
+    id_caso: document.getElementById('a-caso').value,
+    id_tipo_audiencia: document.getElementById('a-tipo').value,
+    fecha_hora: document.getElementById('a-fecha').value,
+    id_sala: document.getElementById('a-sala').value,
+    resultado: document.getElementById('a-resultado').value
+  };
+
+  if (!body.id_caso || !body.id_tipo_audiencia || !body.fecha_hora || !body.id_sala) {
+    toast('warning','Campos requeridos','Complete caso, tipo, fecha y sala');
+    return;
+  }
+
+  const r = await api('/api/audiencias', 'POST', body);
+  if (r.success) {
+    closeModal();
+    toast('success','Audiencia programada', r.message);
+    loadAudiencias();
+  } else {
+    // Show trigger error inline
+    document.getElementById('aud-notices').innerHTML = `
+      <div class="notices-panel" style="border-color:rgba(224,82,82,0.3);background:var(--red-dim);margin-top:0.75rem">
+        <div class="notice-header" style="color:var(--red)"><i class="fas fa-bolt"></i> Error de Trigger: tr_validar_fecha_aud</div>
+        <div class="notice-line" style="color:var(--red)">${r.error}</div>
+      </div>`;
+    toast('error','Bloqueado por trigger', 'La fecha ingresada está en el pasado');
+  }
+}
+
+function deleteAud(id) {
+  confirmDelete('¿Eliminar esta audiencia?', async () => {
+    const r = await api(`/api/audiencias/${id}`, 'DELETE');
+    if (r.success) { toast('success','Eliminada',''); loadAudiencias(); }
+    else toast('error','Error', r.error);
+  });
+}
+
+loadAudiencias();
+</script>
+{% endblock %}
